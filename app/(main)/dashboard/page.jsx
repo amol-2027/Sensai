@@ -4,25 +4,19 @@ import { getIndustryInsights } from "@/actions/dashboard";
 import DashboardView from "./_components/dashboard-view";
 
 const IndustryInsightsPage = async () => {
-  try {
-    const { isOnboarded } = await getUserOnboardingStatus();
+  const { isOnboarded } = await getUserOnboardingStatus();
 
-    if (!isOnboarded) {
-      redirect("/onboarding");
-    }
-
-    const insights = await getIndustryInsights();
-
-    return (
-      <div className="container mx-auto">
-        <DashboardView insights={insights} />
-      </div>
-    );
-  } catch (error) {
-    console.error("Dashboard error:", error);
-    // Redirect to onboarding if there's an error
+  if (!isOnboarded) {
     redirect("/onboarding");
   }
+
+  const insights = await getIndustryInsights();
+
+  return (
+    <div className="container mx-auto">
+      <DashboardView insights={insights} />
+    </div>
+  );
 };
 
 export default IndustryInsightsPage;

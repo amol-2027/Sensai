@@ -81,30 +81,21 @@ const EntryForm = ({ type, entries, onChange }) => {
       setValue("description", improvedContent);
       toast.success("Description improved successfully!");
     }
-  }, [improvedContent, isImproving, setValue]);
-
-  useEffect(() => {
-    if (improveError && !isImproving) {
+    if (improveError) {
       toast.error(improveError.message || "Failed to improve description");
     }
-  }, [improveError, isImproving]);
+  }, [improvedContent, improveError, isImproving]);
 
   const handleImproveDescription = async () => {
-    try {
-      const description = watch("description");
-      if (!description) {
-        toast.error("Please enter a description first");
-        return;
-      }
-
-      await improveWithAIFn({
-        current: description,
-        type: type.toLowerCase(),
-      });
-    } catch (error) {
-      console.error("Error improving description:", error);
-      toast.error("Failed to improve description. Please try again.");
+    const description = watch("description");
+    if (!description) {
+      toast.error("Please enter a description first");
+      return;
     }
+    await improveWithAIFn({
+      current: description,
+      type: type.toLowerCase(),
+    });
   };
 
   return (

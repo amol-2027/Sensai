@@ -4,27 +4,18 @@ import { auth } from "@clerk/nextjs/server";
 import { revalidatePath } from "next/cache";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 
-// Initialize Gemini AI with error handling
-let genAI, model;
+const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
 
-try {
-  if (!process.env.GEMINI_API_KEY) {
-    throw new Error("GEMINI_API_KEY is not configured");
-  }
-  genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
-  model = genAI.getGenerativeModel({
-    model: "gemini-1.5-flash",
-  });
-} catch (error) {
-  console.error("Error initializing Gemini AI:", error);
-}
+const model = genAI.getGenerativeModel({
+  model: "gemini-1.5-flash",
+});
 
 export async function saveResume(content) {
   const { userId } = await auth();
   if (!userId) throw new Error("Unauthorized");
 
   try {
-    const user = await db.user.findUnique({
+    let user = await db.user.findUnique({
       where: {
         clerkUserId: userId,
       },
@@ -36,30 +27,17 @@ export async function saveResume(content) {
       const clerkUser = await currentUser();
 
       if (clerkUser) {
-        const newUser = await db.user.create({
+        user = await db.user.create({
           data: {
             clerkUserId: userId,
-            name:
-              clerkUser.fullName ||
-              clerkUser.firstName + " " + clerkUser.lastName,
+            name: clerkUser.fullName || clerkUser.firstName + " " + clerkUser.lastName,
             imageUrl: clerkUser.imageUrl,
             email: clerkUser.emailAddresses[0]?.emailAddress || "",
           },
         });
-
-        // Now create the resume for the new user
-        const resume = await db.resume.create({
-          data: {
-            userId: newUser.id,
-            content,
-          },
-        });
-
-        revalidatePath("/resume");
-        return resume;
+      } else {
+        throw new Error("User not found");
       }
-
-      throw new Error("Failed to create user");
     }
 
     const resume = await db.resume.upsert({
@@ -88,7 +66,7 @@ export async function getResume() {
   if (!userId) throw new Error("Unauthorized");
 
   try {
-    const user = await db.user.findUnique({
+    let user = await db.user.findUnique({
       where: { clerkUserId: userId },
     });
 
@@ -98,22 +76,17 @@ export async function getResume() {
       const clerkUser = await currentUser();
 
       if (clerkUser) {
-        const newUser = await db.user.create({
+        user = await db.user.create({
           data: {
             clerkUserId: userId,
-            name:
-              clerkUser.fullName ||
-              clerkUser.firstName + " " + clerkUser.lastName,
+            name: clerkUser.fullName || clerkUser.firstName + " " + clerkUser.lastName,
             imageUrl: clerkUser.imageUrl,
             email: clerkUser.emailAddresses[0]?.emailAddress || "",
           },
         });
-
-        // Return null for resume since new user won't have one
-        return null;
+      } else {
+        throw new Error("User not found");
       }
-
-      return null;
     }
 
     return await db.resume.findUnique({
@@ -122,9 +95,8 @@ export async function getResume() {
       },
     });
   } catch (error) {
-    console.error("Error getting resume:", error);
-    // Return null instead of throwing error
-    return null;
+    console.error("Error getting resume:", error.message);
+    throw new Error("Failed to get resume");
   }
 }
 
@@ -133,7 +105,7 @@ export async function improveWithAI({ current, type }) {
   if (!userId) throw new Error("Unauthorized");
 
   try {
-    const user = await db.user.findUnique({
+    let user = await db.user.findUnique({
       where: {
         clerkUserId: userId,
       },
@@ -148,65 +120,24 @@ export async function improveWithAI({ current, type }) {
       const clerkUser = await currentUser();
 
       if (clerkUser) {
-        const newUser = await db.user.create({
+        user = await db.user.create({
           data: {
             clerkUserId: userId,
-            name:
-              clerkUser.fullName ||
-              clerkUser.firstName + " " + clerkUser.lastName,
+            name: clerkUser.fullName || clerkUser.firstName + " " + clerkUser.lastName,
             imageUrl: clerkUser.imageUrl,
             email: clerkUser.emailAddresses[0]?.emailAddress || "",
           },
+          include: {
+            industryInsight: true,
+          },
         });
-
-        // Use a default industry for AI improvement
-        const industry = "Technology";
-
-        try {
-          if (!model) {
-            throw new Error("AI model not available");
-          }
-
-          const prompt = `
-            As an expert resume writer, improve the following ${type} description for a ${industry} professional.
-            Make it more impactful, quantifiable, and aligned with industry standards.
-            Current content: "${current}"
-            
-            Requirements:
-            1. Use action verbs
-            2. Include metrics and results where possible
-            3. Highlight relevant technical skills
-            4. Keep it concise but detailed
-            5. Focus on achievements over responsibilities
-            6. Use industry-specific keywords
-            
-            Format the response as a single paragraph without any additional text or explanations.
-          `;
-
-          const result = await model.generateContent(prompt);
-          const response = result.response;
-          const improvedContent = response.text().trim();
-
-          return improvedContent;
-        } catch (error) {
-          console.error("Error improving content:", error.message);
-          // Return improved version of the current content as fallback
-          return `Enhanced ${current} with improved clarity and impact, focusing on measurable achievements and industry-relevant skills.`;
-        }
+      } else {
+        throw new Error("User not found");
       }
-
-      throw new Error("Failed to create user");
     }
 
-    try {
-      if (!model) {
-        throw new Error("AI model not available");
-      }
-
-      const prompt = `
-      As an expert resume writer, improve the following ${type} description for a ${
-        user.industry || "Technology"
-      } professional.
+    const prompt = `
+      As an expert resume writer, improve the following ${type} description for a ${user.industry || 'software development'} professional.
       Make it more impactful, quantifiable, and aligned with industry standards.
       Current content: "${current}"
       
@@ -221,18 +152,13 @@ export async function improveWithAI({ current, type }) {
       Format the response as a single paragraph without any additional text or explanations.
       `;
 
-      const result = await model.generateContent(prompt);
-      const response = result.response;
-      const improvedContent = response.text().trim();
+    const result = await model.generateContent(prompt);
+    const response = result.response;
+    const improvedContent = response.text().trim();
 
-      return improvedContent;
-    } catch (error) {
-      console.error("Error improving content:", error.message);
-      // Return improved version of the current content as fallback
-      return `Enhanced ${current} with improved clarity and impact, focusing on measurable achievements and industry-relevant skills.`;
-    }
+    return improvedContent;
   } catch (error) {
-    console.error("Error in improveWithAI:", error.message);
+    console.error("Error improving content:", error.message);
     throw new Error("Failed to improve content");
   }
 }
