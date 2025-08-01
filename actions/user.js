@@ -52,14 +52,6 @@ export async function getUserOnboardingStatus() {
   const { userId } = await auth();
   if (!userId) throw new Error("Unauthorized");
 
-  const user = await db.user.findUnique({
-    where: {
-      clerkUserId: userId,
-    },
-  });
-
-  if (!user) throw new Error("User not found");
-
   try {
     const user = await db.user.findUnique({
       where: {
@@ -69,11 +61,38 @@ export async function getUserOnboardingStatus() {
         industry: true,
       },
     });
+
+    // If user doesn't exist, create them
+    if (!user) {
+      const { currentUser } = await import("@clerk/nextjs/server");
+      const clerkUser = await currentUser();
+
+      if (clerkUser) {
+        await db.user.create({
+          data: {
+            clerkUserId: userId,
+            name:
+              clerkUser.fullName ||
+              clerkUser.firstName + " " + clerkUser.lastName,
+            imageUrl: clerkUser.imageUrl,
+            email: clerkUser.emailAddresses[0]?.emailAddress || "",
+          },
+        });
+      }
+
+      return {
+        isOnboarded: false,
+      };
+    }
+
     return {
       isOnboarded: !!user?.industry,
     };
   } catch (error) {
     console.error("Error getting user onboarding status:", error.message);
-    throw new Error("Failed to get user onboarding status");
+    // Return default state instead of throwing error
+    return {
+      isOnboarded: false,
+    };
   }
 }

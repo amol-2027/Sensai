@@ -159,30 +159,43 @@ const ResumeBuilder = ({ initialContent }) => {
         experience: formValues.experience || [],
       };
 
-      // Simulate AI improvement (replace with actual AI API call)
-      await new Promise((resolve) => setTimeout(resolve, 2000));
+      // Try to use the actual AI improvement function
+      try {
+        const { improveWithAI } = await import('@/actions/resume');
+        const improvedSummary = await improveWithAI({
+          current: currentSummary,
+          type: "summary"
+        });
+        
+        if (improvedSummary) {
+          setValue("summary", improvedSummary, { shouldDirty: true });
+          toast.success("Professional summary improved with AI!");
+        } else {
+          throw new Error("No improvement generated");
+        }
+      } catch (aiError) {
+        console.error("AI improvement failed, using fallback:", aiError);
+        
+        // Fallback to basic improvement
+        const improvedSummary = `Accomplished ${
+          userInfo.name
+        } with proven expertise in ${
+          userInfo.skills
+            ? userInfo.skills.split(",").slice(0, 3).join(", ")
+            : "technology and innovation"
+        }. ${
+          userInfo.experience.length > 0
+            ? `With ${userInfo.experience.length}+ professional experience${
+                userInfo.experience.length > 1 ? "s" : ""
+              } in ${
+                userInfo.experience[0]?.organization || "leading organizations"
+              }, `
+            : ""
+        }demonstrated ability to drive results and deliver exceptional performance. Passionate about leveraging technical skills and industry knowledge to contribute to organizational success and professional growth.`;
 
-      // Generate improved summary based on user info
-      const improvedSummary = `Accomplished ${
-        userInfo.name
-      } with proven expertise in ${
-        userInfo.skills
-          ? userInfo.skills.split(",").slice(0, 3).join(", ")
-          : "technology and innovation"
-      }. ${
-        userInfo.experience.length > 0
-          ? `With ${userInfo.experience.length}+ professional experience${
-              userInfo.experience.length > 1 ? "s" : ""
-            } in ${
-              userInfo.experience[0]?.organization || "leading organizations"
-            }, `
-          : ""
-      }demonstrated ability to drive results and deliver exceptional performance. Passionate about leveraging technical skills and industry knowledge to contribute to organizational success and professional growth.`;
-
-      // Update the form with improved summary
-      setValue("summary", improvedSummary, { shouldDirty: true });
-
-      toast.success("Professional summary improved with AI!");
+        setValue("summary", improvedSummary, { shouldDirty: true });
+        toast.success("Professional summary improved!");
+      }
     } catch (error) {
       console.error("AI improvement error:", error);
       toast.error("Failed to improve summary. Please try again.");
